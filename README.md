@@ -43,9 +43,9 @@ Clearing the Channel stops the announcements.
 
 - **The day is your Server's.** The 09:00 announcement is for the date on your Server Timezone's clock, so a Server in Auckland celebrates before one in London.
 - **29 February.** In a year without one, those birthdays are announced on 28 February.
-- **Once a day.** puffsy may deliver the same 09:00 run twice after a problem on its side; birthdays remembers the last date it handled and doesn't announce a date twice.
-- **Up next.** `/birthdays upcoming` starts at the next date to be announced: today's birthdays are listed until 09:00, then move to the end of the list. Before the first announcement, it starts at today's date in UTC.
-- **Long lists.** A day with many birthdays is split over as many messages as Discord needs, with up to 100 members announced a day.
+- **Once a day.** puffsy may deliver the same 09:00 Firing twice after a problem on its side; birthdays remembers the last date it handled and doesn't announce a date twice.
+- **Up next.** `/birthdays upcoming` starts at the next date to be announced: today's birthdays are listed until 09:00, then move to the end of the list. Before the first announcement, or if puffsy missed some days, it starts at today's date in UTC.
+- **Long lists.** A day with many birthdays is split over as many messages as Discord needs. One day's announcement reads at most 100 birthdays, the most one Collection query returns; on a day with more, the rest aren't announced. (All of a day's birthdays share one date, so there's nothing to page through them by.)
 
 ## Develop
 
