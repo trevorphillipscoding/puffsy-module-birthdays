@@ -335,7 +335,7 @@ func TestUpcomingListsTheBirthdaysNotYetAnnouncedInOrder(t *testing.T) {
 	set(t, h, 9, 1, 2)
 	set(t, h, 8, 12, 31)
 	set(t, h, 6, 3, 5)
-	h.Fire("daily", morning(2027, time.March, 4))
+	h.Fire("daily", morning(2099, time.March, 4))
 
 	want := "Upcoming birthdays:\n" +
 		"5 March: <@6> and <@7>\n" +
@@ -351,7 +351,7 @@ func TestUpcomingIncludesTodayBeforeItsAnnouncement(t *testing.T) {
 	h := announcer(t)
 	set(t, h, 42, 3, 4)
 	set(t, h, 7, 3, 3)
-	h.Fire("daily", morning(2027, time.March, 3))
+	h.Fire("daily", morning(2099, time.March, 3))
 
 	want := "Upcoming birthdays:\n4 March: <@42>\n3 March: <@7>"
 	if got := upcoming(t, h).Content; got != want {
@@ -363,7 +363,7 @@ func TestUpcomingAfterTheTwentyEighthOfFebruaryInANonLeapYear(t *testing.T) {
 	h := announcer(t)
 	set(t, h, 42, 2, 29)
 	set(t, h, 7, 3, 1)
-	h.Fire("daily", morning(2027, time.February, 28))
+	h.Fire("daily", morning(2099, time.February, 28))
 
 	// 29 February was announced with the 28th.
 	want := "Upcoming birthdays:\n1 March: <@7>\n29 February: <@42>"
@@ -377,7 +377,7 @@ func TestUpcomingListsAtMostTen(t *testing.T) {
 	for n := range 12 {
 		set(t, h, puffsy.ID(10+n), 5, int64(1+n))
 	}
-	h.Fire("daily", morning(2027, time.March, 4))
+	h.Fire("daily", morning(2099, time.March, 4))
 
 	got := upcoming(t, h).Content
 	if !strings.HasSuffix(got, "\n10 May: <@19>") || strings.Count(got, "\n") != 10 {
@@ -387,6 +387,20 @@ func TestUpcomingListsAtMostTen(t *testing.T) {
 
 func TestUpcomingBeforeAnyAnnouncementStartsToday(t *testing.T) {
 	h := announcer(t)
+	today := time.Now().UTC()
+	yesterday := today.AddDate(0, 0, -1)
+	set(t, h, 7, int64(yesterday.Month()), int64(yesterday.Day()))
+	set(t, h, 42, int64(today.Month()), int64(today.Day()))
+
+	got := upcoming(t, h).Content
+	if i, j := strings.Index(got, "<@42>"), strings.Index(got, "<@7>"); i < 0 || j < i {
+		t.Fatalf("reply = %q, want today's <@42> before yesterday's <@7>", got)
+	}
+}
+
+func TestUpcomingAfterALongGapStartsToday(t *testing.T) {
+	h := announcer(t)
+	h.Fire("daily", morning(2020, time.January, 1)) // the last Firing, long ago
 	today := time.Now().UTC()
 	yesterday := today.AddDate(0, 0, -1)
 	set(t, h, 7, int64(yesterday.Month()), int64(yesterday.Day()))
