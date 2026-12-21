@@ -1,4 +1,4 @@
-module github.com/trevorphillipscoding/puffsy-module-hello
+module github.com/trevorphillipscoding/puffsy-module-birthdays
 
 go 1.26
 
@@ -10,3 +10,5 @@ require (
 )
 
 tool github.com/trevorphillipscoding/puffsy-sdk/cmd/puffsy
+
+replace github.com/trevorphillipscoding/puffsy-sdk => ../sdk
