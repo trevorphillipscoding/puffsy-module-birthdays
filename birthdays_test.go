@@ -387,7 +387,7 @@ func TestUpcomingListsAtMostTen(t *testing.T) {
 
 func TestUpcomingBeforeAnyAnnouncementStartsToday(t *testing.T) {
 	h := announcer(t)
-	today := time.Now().UTC()
+	today := h.Now().UTC()
 	yesterday := today.AddDate(0, 0, -1)
 	set(t, h, 7, int64(yesterday.Month()), int64(yesterday.Day()))
 	set(t, h, 42, int64(today.Month()), int64(today.Day()))
@@ -401,7 +401,7 @@ func TestUpcomingBeforeAnyAnnouncementStartsToday(t *testing.T) {
 func TestUpcomingAfterALongGapStartsToday(t *testing.T) {
 	h := announcer(t)
 	h.Fire("daily", morning(2020, time.January, 1)) // the last Firing, long ago
-	today := time.Now().UTC()
+	today := h.Now().UTC()
 	yesterday := today.AddDate(0, 0, -1)
 	set(t, h, 7, int64(yesterday.Month()), int64(yesterday.Day()))
 	set(t, h, 42, int64(today.Month()), int64(today.Day()))
@@ -484,6 +484,21 @@ func TestTheUpcomingPageListsTheBirthdaysNotYetAnnouncedInOrder(t *testing.T) {
 	want := []string{"5 March <@6>", "5 March <@7>", "31 December <@8>", "2 January <@9>", "4 March <@42>"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("rows %q\nwant %q", got, want)
+	}
+}
+
+func TestTheUpcomingPageBeforeAnyAnnouncementStartsTodayByPuffsysClock(t *testing.T) {
+	h := announcer(t)
+	h.TimePasses(40 * 24 * time.Hour)
+	today := h.Now().UTC()
+	yesterday := today.AddDate(0, 0, -1)
+	set(t, h, 7, int64(yesterday.Month()), int64(yesterday.Day()))
+	set(t, h, 42, int64(today.Month()), int64(today.Day()))
+
+	got := birthdayRows(t, upcomingPage(t, h))
+
+	if len(got) != 2 || !strings.HasSuffix(got[0], "<@42>") || !strings.HasSuffix(got[1], "<@7>") {
+		t.Fatalf("rows %q, want today's <@42> before yesterday's <@7>", got)
 	}
 }
 
