@@ -176,10 +176,10 @@ const maxUpcoming = 10
 
 // nextBirthdays is the next birthdays to be announced, at most limit of
 // them, in the order they will be: from the day after the last date
-// announced, or from today in UTC if that's later (before the first
+// announced, or from today (now, in UTC) if that's later (before the first
 // announcement, or after puffsy missed some days).
-func nextBirthdays(birthdays, announced *puffsy.Documents, limit int) ([]*puffsy.Document, error) {
-	start := time.Now().UTC()
+func nextBirthdays(now time.Time, birthdays, announced *puffsy.Documents, limit int) ([]*puffsy.Document, error) {
+	start := now.UTC()
 	last, err := lastAnnounced(announced)
 	if err != nil {
 		return nil, err
@@ -204,7 +204,7 @@ func nextBirthdays(birthdays, announced *puffsy.Documents, limit int) ([]*puffsy
 
 // listUpcoming lists the next birthdays to be announced.
 func listUpcoming(i *puffsy.Interaction) error {
-	docs, err := nextBirthdays(i.Collection("birthdays"), i.Collection("announced"), maxUpcoming)
+	docs, err := nextBirthdays(i.Now(), i.Collection("birthdays"), i.Collection("announced"), maxUpcoming)
 	if err != nil {
 		return err
 	}
@@ -241,7 +241,7 @@ func drawUpcoming(v *puffsy.PageView) ([]puffsy.Block, error) {
 	if _, ok := s.Channel("channel"); !ok {
 		blocks = append(blocks, puffsy.Paragraph(puffsy.Text("Nothing is announced until you pick a Channel in this Module's Settings.")))
 	}
-	docs, err := nextBirthdays(v.Collection("birthdays"), v.Collection("announced"), maxPageRows)
+	docs, err := nextBirthdays(v.Now(), v.Collection("birthdays"), v.Collection("announced"), maxPageRows)
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +256,7 @@ func drawUpcoming(v *puffsy.PageView) ([]puffsy.Block, error) {
 	}
 	blocks = append(blocks, puffsy.Table([]string{"Birthday", "Member"}, rows...))
 	if len(docs) == maxPageRows {
-		blocks = append(blocks, puffsy.Paragraph(puffsy.Text("Showing the next 100 birthdays.")))
+		blocks = append(blocks, puffsy.Paragraph(puffsy.Text("Showing the next "+strconv.Itoa(maxPageRows)+" birthdays.")))
 	}
 	return blocks, nil
 }
