@@ -419,3 +419,128 @@ func TestUpcomingWithNoBirthdays(t *testing.T) {
 		t.Fatalf("reply = %q", got)
 	}
 }
+
+// upcomingPage opens the Upcoming birthdays Page as a Server Admin and fails
+// the test if it can't be shown.
+func upcomingPage(t *testing.T, h *sdktest.Host, args ...sdktest.Arg) []puffsy.Block {
+	t.Helper()
+	p := h.OpenPage("upcoming", args...)
+	if p.Err != nil {
+		t.Fatal(p.Err)
+	}
+	return p.Blocks
+}
+
+// birthdayRows are the rows of the Page's table, each as "4 March <@42>",
+// or nil if it has no table.
+func birthdayRows(t *testing.T, blocks []puffsy.Block) []string {
+	t.Helper()
+	var rows []string
+	for _, b := range blocks {
+		if b.Table == nil {
+			continue
+		}
+		if len(b.Table.Columns) != 2 {
+			t.Fatalf("columns %q, want a birthday and a member", b.Table.Columns)
+		}
+		for _, r := range b.Table.Rows {
+			day, member := r.Cells[0], r.Cells[1]
+			if day.Kind != puffsy.CellText || member.Kind != puffsy.CellMember {
+				t.Fatalf("row %+v, want a text cell and a member cell", r)
+			}
+			rows = append(rows, day.Text+" "+puffsy.Mention(puffsy.ID(member.ID)))
+		}
+	}
+	return rows
+}
+
+// paragraphs is the text of each heading and paragraph of blocks.
+func paragraphs(blocks []puffsy.Block) []string {
+	var out []string
+	for _, b := range blocks {
+		if b.Text == nil {
+			continue
+		}
+		var s string
+		for _, span := range b.Text.Spans {
+			s += span.Text
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func TestTheUpcomingPageListsTheBirthdaysNotYetAnnouncedInOrder(t *testing.T) {
+	h := announcer(t)
+	set(t, h, 42, 3, 4)
+	set(t, h, 7, 3, 5)
+	set(t, h, 9, 1, 2)
+	set(t, h, 8, 12, 31)
+	set(t, h, 6, 3, 5)
+	h.Fire("daily", morning(2099, time.March, 4))
+
+	got := birthdayRows(t, upcomingPage(t, h, sdktest.AsViewer(3)))
+
+	want := []string{"5 March <@6>", "5 March <@7>", "31 December <@8>", "2 January <@9>", "4 March <@42>"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("rows %q\nwant %q", got, want)
+	}
+}
+
+func TestTheUpcomingPageWithNoBirthdaysSaysHowToSetOne(t *testing.T) {
+	h := announcer(t)
+
+	blocks := upcomingPage(t, h)
+
+	if rows := birthdayRows(t, blocks); rows != nil {
+		t.Fatalf("rows %q, want none", rows)
+	}
+	want := "Nobody has set a birthday yet. Members set theirs with /birthdays set."
+	if got := paragraphs(blocks); len(got) != 1 || got[0] != want {
+		t.Fatalf("text %q, want %q", got, want)
+	}
+}
+
+func TestTheUpcomingPageListsTheNextHundred(t *testing.T) {
+	h := announcer(t)
+	for n := range 120 {
+		day := time.Date(2001, time.May, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, n)
+		set(t, h, puffsy.ID(1000+n), int64(day.Month()), int64(day.Day()))
+	}
+	h.Fire("daily", morning(2099, time.March, 4))
+
+	blocks := upcomingPage(t, h)
+
+	rows := birthdayRows(t, blocks)
+	if len(rows) != 100 || rows[0] != "1 May <@1000>" || rows[99] != "8 August <@1099>" {
+		t.Fatalf("%d rows, from %q to %q; want 1 May to 8 August", len(rows), rows[0], rows[len(rows)-1])
+	}
+	if got := paragraphs(blocks); len(got) != 1 || got[0] != "Showing the next 100 birthdays." {
+		t.Fatalf("text %q", got)
+	}
+}
+
+func TestTheUpcomingPageSaysNothingIsAnnouncedWhileTheChannelIsUnset(t *testing.T) {
+	h := sdktest.New(t, Module)
+	set(t, h, 42, 3, 4)
+
+	blocks := upcomingPage(t, h)
+
+	want := "Nothing is announced until you pick a Channel in this Module's Settings."
+	if got := paragraphs(blocks); len(got) != 1 || got[0] != want {
+		t.Fatalf("text %q, want %q", got, want)
+	}
+	if rows := birthdayRows(t, blocks); len(rows) != 1 {
+		t.Fatalf("rows %q, want 42's", rows)
+	}
+}
+
+func TestTheUpcomingPageShowsOnlyItsServersBirthdays(t *testing.T) {
+	h := announcer(t)
+	set(t, h, 42, 3, 4)
+	h.Run("set", sdktest.AsMember(7, "bo"), sdktest.InServer(1), sdktest.Integer("month", 3), sdktest.Integer("day", 5))
+
+	if rows := birthdayRows(t, upcomingPage(t, h, sdktest.InServer(1))); len(rows) != 1 || rows[0] != "5 March <@7>" {
+		t.Fatalf("rows %q, want only 7's", rows)
+	}
+}

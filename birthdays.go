@@ -1,6 +1,7 @@
 // Command birthdays is a puffsy Module that remembers members' birthdays and
 // announces them each morning at 09:00 in the Server Timezone, in the
-// channel a Server Admin picks.
+// channel a Server Admin picks. Its Page lists the upcoming birthdays for
+// Server Admins on the Dashboard.
 package main
 
 import (
@@ -57,6 +58,9 @@ var Module = &puffsy.Module{
 		Description: "Where to announce birthdays",
 		Type:        puffsy.ChannelSetting,
 	}},
+	Pages: []puffsy.Page{
+		{Name: "upcoming", Title: "Upcoming birthdays", Handler: drawUpcoming},
+	},
 	Schedules: []puffsy.Schedule{
 		{Name: "daily", When: puffsy.Daily(puffsy.At(9, 0)), Handler: announce},
 	},
@@ -167,34 +171,42 @@ func mentions(docs []*puffsy.Document) []string {
 	return out
 }
 
-// maxUpcoming is the most birthdays upcoming lists.
+// maxUpcoming is the most birthdays /birthdays upcoming lists.
 const maxUpcoming = 10
 
-// listUpcoming lists the next birthdays to be announced, in the order they
-// will be: from the day after the last date announced, or from today in
-// UTC if that's later (before the first announcement, or after puffsy
-// missed some days).
-func listUpcoming(i *puffsy.Interaction) error {
+// nextBirthdays is the next birthdays to be announced, at most limit of
+// them, in the order they will be: from the day after the last date
+// announced, or from today in UTC if that's later (before the first
+// announcement, or after puffsy missed some days).
+func nextBirthdays(birthdays, announced *puffsy.Documents, limit int) ([]*puffsy.Document, error) {
 	start := time.Now().UTC()
-	last, err := lastAnnounced(i.Collection("announced"))
+	last, err := lastAnnounced(announced)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if next := last.midnight().AddDate(0, 0, 1); last != 0 && next.After(start) {
 		start = next
 	}
 	from := birthday{start.Month(), start.Day()}.key()
-	birthdays := i.Collection("birthdays")
-	docs, err := birthdays.Query(puffsy.ByInt("date").AtLeast(from).Limit(maxUpcoming))
+	docs, err := birthdays.Query(puffsy.ByInt("date").AtLeast(from).Limit(limit))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if len(docs) < maxUpcoming {
-		more, err := birthdays.Query(puffsy.ByInt("date").LessThan(from).Limit(maxUpcoming - len(docs)))
+	if len(docs) < limit {
+		more, err := birthdays.Query(puffsy.ByInt("date").LessThan(from).Limit(limit - len(docs)))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		docs = append(docs, more...)
+	}
+	return docs, nil
+}
+
+// listUpcoming lists the next birthdays to be announced.
+func listUpcoming(i *puffsy.Interaction) error {
+	docs, err := nextBirthdays(i.Collection("birthdays"), i.Collection("announced"), maxUpcoming)
+	if err != nil {
+		return err
 	}
 	if len(docs) == 0 {
 		return i.Reply("Nobody has set a birthday yet. Set yours with /birthdays set.")
@@ -212,6 +224,41 @@ func listUpcoming(i *puffsy.Interaction) error {
 		n = end
 	}
 	return i.Reply(text)
+}
+
+// maxPageRows is the most birthdays the Upcoming birthdays Page lists: the
+// most rows a Page's tables hold, and the most one query returns.
+const maxPageRows = 100
+
+// drawUpcoming draws the Upcoming birthdays Page: the next birthdays to be
+// announced, a row each.
+func drawUpcoming(v *puffsy.PageView) ([]puffsy.Block, error) {
+	s, err := v.Settings()
+	if err != nil {
+		return nil, err
+	}
+	var blocks []puffsy.Block
+	if _, ok := s.Channel("channel"); !ok {
+		blocks = append(blocks, puffsy.Paragraph(puffsy.Text("Nothing is announced until you pick a Channel in this Module's Settings.")))
+	}
+	docs, err := nextBirthdays(v.Collection("birthdays"), v.Collection("announced"), maxPageRows)
+	if err != nil {
+		return nil, err
+	}
+	if len(docs) == 0 {
+		return append(blocks, puffsy.Paragraph(puffsy.Text("Nobody has set a birthday yet. Members set theirs with /birthdays set."))), nil
+	}
+	rows := make([]puffsy.TableRow, len(docs))
+	for n, doc := range docs {
+		key, _ := doc.Int("date")
+		member, _ := doc.Member("member")
+		rows[n] = puffsy.Row(puffsy.TextCell(birthdayFromKey(key).String()), puffsy.MemberCell(member))
+	}
+	blocks = append(blocks, puffsy.Table([]string{"Birthday", "Member"}, rows...))
+	if len(docs) == maxPageRows {
+		blocks = append(blocks, puffsy.Paragraph(puffsy.Text("Showing the next 100 birthdays.")))
+	}
+	return blocks, nil
 }
 
 // maxMessage is the most characters Discord accepts in a message.
