@@ -2,7 +2,7 @@ module github.com/trevorphillipscoding/puffsy-module-birthdays
 
 go 1.26
 
-require github.com/trevorphillipscoding/puffsy-sdk v0.2.0
+require github.com/trevorphillipscoding/puffsy-sdk v0.5.0
 
 require (
 	github.com/tetratelabs/wazero v1.12.0 // indirect
